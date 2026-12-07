@@ -1,11 +1,15 @@
-
-# Node
+# Dependencies
 node_modules/
-Backend/node_modules/
-Frontend/admin-dashboard/node_modules/
+
+# Build / test output
+/build
+/coverage
 
 # Env
-Backend/.env
+.env
+.env.*
+!.env.example
 
-# Frontend env
-Frontend/admin-dashboard/.env*
+# Misc
+.DS_Store
+npm-debug.log*

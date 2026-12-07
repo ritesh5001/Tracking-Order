@@ -1,6 +1,5 @@
 const express = require("express");
 const mongoose = require("mongoose");
-const cors = require("cors");
 const helmet = require("helmet");
 const compression = require("compression");
 const path = require("path");
@@ -8,7 +7,7 @@ const rateLimit = require("express-rate-limit");
 const dotenv = require("dotenv");
 const authRoutes = require("./routes/authRoutes");
 
-dotenv.config();
+dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
 const adminRoutes = require("./routes/adminRoutes");
 const shipmentRoutes = require("./routes/shipmentRoutes");
@@ -25,18 +24,6 @@ app.use(helmet({
   contentSecurityPolicy: process.env.NODE_ENV === 'production' ? undefined : false,
 }));
 app.use(compression());
-// CORS: allow configured frontend origin(s) in production, default to permissive for development
-const allowedOrigins = process.env.FRONTEND_ORIGIN
-  ? process.env.FRONTEND_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean)
-  : true; // reflect request origin (permissive)
-
-app.use(
-  cors({
-    origin: allowedOrigins,
-    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
-  })
-);
 app.use(express.json());
 
 // Basic rate limits (tweak as needed)
@@ -61,26 +48,25 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', time: new Date().toISOString() });
 });
 
+app.get("/ping", (req, res) => {
+  res.status(200).json({ message: "✅ Server is alive!" });
+});
+
 // ✅ Connect MongoDB
 mongoose
   .connect(process.env.MONGO_URI)
   .then(() => console.log("✅ MongoDB Connected Successfully"))
   .catch((err) => console.error("❌ MongoDB Connection Failed:", err.message));
 
-// ✅ Serve frontend in production
-const FRONTEND_BUILD = path.join(__dirname, '..', 'Frontend', 'admin-dashboard', 'build');
-if (process.env.NODE_ENV === 'production') {
-  app.use(express.static(FRONTEND_BUILD));
-}
+// ✅ Serve the React app (created by `npm run build`)
+const CLIENT_BUILD = path.join(__dirname, '..', 'build');
+app.use(express.static(CLIENT_BUILD));
 
-// ✅ SPA fallback for non-API routes in production (Express 5 compatible)
-// Note: Express 5 no longer supports '*' string patterns with path-to-regexp v6.
-// Use a regex to match any path that does NOT start with /api/
-if (process.env.NODE_ENV === 'production') {
-  app.get(/^\/(?!api\/).*/, (req, res, next) => {
-    return res.sendFile(path.join(FRONTEND_BUILD, 'index.html'));
-  });
-}
+// SPA fallback: any GET outside /api/ returns index.html so client-side routes work.
+// (Express 5 no longer supports '*' string patterns, hence the regex.)
+app.get(/^\/(?!api\/).*/, (req, res) => {
+  res.sendFile(path.join(CLIENT_BUILD, 'index.html'));
+});
 
 // Catch-all 404 handler (JSON)
 app.use((req, res) => res.status(404).json({ error: 'Not Found', path: req.originalUrl }));
@@ -91,6 +77,3 @@ app.listen(PORT, () => {
   console.log(`🚀 Server running on port ${PORT}`);
 });
 
-app.get("/ping", (req, res) => {
-  res.status(200).json({ message: "✅ Server is alive!" });
-});

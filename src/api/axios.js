@@ -1,8 +1,8 @@
 import axios from 'axios';
 
-// Prefer explicit backend URL from env in production; fallback to CRA proxy in dev
+// The API is served by the same app; in dev, CRA proxies /api to the Express server
 const api = axios.create({
-  baseURL: process.env.REACT_APP_API_BASE_URL || '/api',
+  baseURL: '/api',
 });
 
 // Attach JWT if present
