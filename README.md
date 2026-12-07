@@ -27,3 +27,5 @@ Deploy as a single web service (for example on Render):
 - Build command: `npm install && npm run build`
 - Start command: `npm start`
 - Environment: `NODE_ENV=production`, `MONGO_URI`, `JWT_SECRET`
+
+Or on Vercel: import the repository root. `vercel.json` builds the frontend as static files and runs the Express app as a function through `api/index.js`. Set `MONGO_URI` and `JWT_SECRET`, and allow access from anywhere (`0.0.0.0/0`) in MongoDB Atlas under Network Access.
