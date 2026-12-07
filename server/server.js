@@ -38,25 +38,67 @@ app.use((req, res, next) => {
   next();
 });
 
+// ✅ MongoDB connection, shared by all requests. A failed attempt is cleared so the
+// next request retries (a serverless instance would otherwise stay broken).
+let dbPromise = null;
+let dbError = null;
+const connectDB = () => {
+  if (mongoose.connection.readyState === 1) return Promise.resolve();
+  if (!dbPromise) {
+    dbPromise = Promise.resolve()
+      .then(() => {
+        if (!process.env.MONGO_URI) {
+          throw Object.assign(new Error("MONGO_URI is not set"), { name: "MissingMongoUri" });
+        }
+        return mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 8000 });
+      })
+      .then(() => {
+        dbError = null;
+        console.log("✅ MongoDB Connected Successfully");
+      })
+      .catch((err) => {
+        dbError = err.name;
+        console.error("❌ MongoDB Connection Failed:", err.name, err.message);
+        throw err;
+      })
+      .finally(() => {
+        dbPromise = null;
+      });
+  }
+  return dbPromise;
+};
+connectDB().catch(() => {});
+
+// Health endpoint for uptime checks. `dbError` is only the error type, never the address.
+app.get('/api/health', async (req, res) => {
+  await connectDB().catch(() => {});
+  const connected = mongoose.connection.readyState === 1;
+  res.json({
+    status: 'ok',
+    db: connected ? 'connected' : 'disconnected',
+    ...(connected ? {} : { dbError }),
+    time: new Date().toISOString(),
+  });
+});
+
+// Everything else under /api needs the database
+app.use('/api', async (req, res, next) => {
+  try {
+    await connectDB();
+  } catch {
+    return res.status(503).json({ message: "Database unavailable. Please try again shortly." });
+  }
+  next();
+});
+
 // ✅ Routes
 app.use("/api/admin", adminRoutes);
 app.use("/api/shipment", shipmentRoutes);
 app.use("/api/auth", authRoutes);
 
-// Lightweight health endpoint for uptime checks
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', time: new Date().toISOString() });
-});
-
 app.get("/ping", (req, res) => {
   res.status(200).json({ message: "✅ Server is alive!" });
 });
-
-// ✅ Connect MongoDB
-mongoose
-  .connect(process.env.MONGO_URI)
-  .then(() => console.log("✅ MongoDB Connected Successfully"))
-  .catch((err) => console.error("❌ MongoDB Connection Failed:", err.message));
 
 // ✅ Serve the React app (created by `npm run build`)
 const CLIENT_BUILD = path.join(__dirname, '..', 'build');
